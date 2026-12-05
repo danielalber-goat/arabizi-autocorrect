@@ -41,7 +41,25 @@
  *     they share identical consonants and similar lengths.
  *
  * AI Usage Log:
- *   - [Tool Name]: [Prompt/Purpose] -> [What was used and how it was modified]
+ * 
+ * - Tool Used: Google Gemini
+ *   - What We Asked For:
+ *       1. Debugging and integration help to connect our completed SpellChecker
+ *          and HashTable classes to the console menu in main.cpp, and fixing
+ *          redefinition compiler errors during integration.
+ *       2. Ideas for 18 Arabizi test sentences covering our 6 spelling variant
+ *          rules, edge cases, and unknown words, plus a README.md template with
+ *          a Mermaid UML diagram.
+ *   - What We Used & How We Changed It:
+ *       1. Used the getter/helper snippet (getHashTable(), markUnsaved(),
+ *          printTableStats()) to link Dictionary and SpellChecker, and updated
+ *          HashTable::findIndex() to track probe counts on failed lookups as well
+ *          as hits. Cleaned up duplicate function definitions and integrated the
+ *          new menu options into our existing input-validated menu loop in main.cpp.
+ *       2. Reviewed and verified the generated test sentences against our own
+ *          dictionary.txt entries so every rule triggered accurately, and customized
+ *          the README.md and Mermaid UML diagram to match our exact class signatures
+ *          and team details.
  * ============================================================================
  */
 
