@@ -43,6 +43,12 @@ int HashTable::findIndex(const std::string &word)
         probes++;
         if (table[index].state == EMPTY)
         {
+            totalSearches++;
+            totalProbes += probes;
+            if (probes > maxProbes)
+            {
+                maxProbes = probes;
+            }
             return -1;
         }
         if (table[index].state == OCCUPIED && table[index].entry.word == word)
@@ -206,3 +212,4 @@ void HashTable::printStats() const
     std::cout << "Average probes: " << average << std::endl;
     std::cout << "Max probes: " << maxProbes << std::endl;
 }
+

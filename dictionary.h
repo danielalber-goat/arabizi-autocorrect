@@ -30,6 +30,10 @@ private:
 public:
     Dictionary();
 
+    HashTable& getHashTable() { return table; }
+    void markUnsaved() { unsavedChanges = true; }
+    void printTableStats() const { table.printStats(); }
+
     // Helper to convert any string to lowercase
     static string toLower(string s);
 

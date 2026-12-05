@@ -1,20 +1,69 @@
+
+/*
+ * ============================================================================
+ * CSCE 1101 - Fundamentals of Computing II | Assignment 2: Arabizi Autocorrect
+ * ============================================================================
+ * Team Members:
+ *   - Member 1: Adham Khater - 900252954
+ *   - Member 2: Daniel Hakim — 900262801
+ *   - Member 3: Daniel Alber — 900263185
+ *
+ * Program Overview:
+ *   A console-based Franco-Arabic (Arabizi) spell checker, autocorrect, and
+ *   adaptive dictionary system backed by a custom linear-probing hash table.
+ *
+ * Feature Map (F1 - F8):
+ *   - F1 (Dictionary & Frequencies): dictionary.txt, Dictionary::loadFromFile(),
+ *     Dictionary::saveToFile() in dictionary.cpp (4-tier frequency scale: 1000,
+ *     500, 100, 10).
+ *   - F2 (Custom Hash Table): HashTable class in HashTable.h / HashTable.cpp
+ *     (polynomial rolling hash base 31, linear probing, tombstones, auto-resize
+ *     at load factor > 0.5, printStats()).
+ *   - F3 (Spelling Variants): SpellChecker::findVariant(), generateRuleCandidates(),
+ *     collpaseElongation(), getConsonantSkeleton() in SpellChecker.cpp (6 variation
+ *     rules: elongation, number/letter swaps, phonetic digraphs, short vowel
+ *     omission, al-/el- prefix, -a/-ah endings).
+ *   - F4 (Sentence & File Checking): SpellChecker::checkSingleWord(), checkSentence(),
+ *     checkFile() in SpellChecker.cpp.
+ *   - F5 (Ranked Suggestions): SpellChecker::weightedEditDistance(), getSuggestions()
+ *     in SpellChecker.cpp (score = log2(freq + 2) / distance^2 with cutoff).
+ *   - F6 (Autocomplete): Dictionary::autocomplete() in dictionary.cpp.
+ *   - F7 (Learning & Editing): Dictionary::addWord(), deleteWord(),
+ *     changePreferredSpelling(), recordWordUsed() in dictionary.cpp.
+ *   - F8 (User Interface): Menu loop & validated input helpers in main.cpp.
+ *
+ * Compile & Run:
+ *   g++ -std=c++17 -Wall main.cpp HashTable.cpp dictionary.cpp SpellChecker.cpp -o arabizi
+ *   ./arabizi
+ *
+ * Known Limitations:
+ *   - Consonant skeleton matching can occasionally match distinct root words if
+ *     they share identical consonants and similar lengths.
+ *
+ * AI Usage Log:
+ *   - [Tool Name]: [Prompt/Purpose] -> [What was used and how it was modified]
+ * ============================================================================
+ */
+
 #include "dictionary.h"
 
 #include <cctype>
 #include <iostream>
 #include <string>
 #include <vector>
+#include "SpellChecker.h"
+#include "dictionary.h"
 
 using namespace std;
 
 // Removes leading and trailing spaces from user input
 string trim(string s) {
     int start = 0;
-    while (start < (int)s.length() && isspace(s[start])) {
+    while (start < (int)s.length() && isspace((unsigned char)s[start])) {
         start++;
     }
     int end = (int)s.length() - 1;
-    while (end >= start && isspace(s[end])) {
+    while (end >= start && isspace((unsigned char)s[end])) {
         end--;
     }
     if (start > end) {
@@ -46,7 +95,6 @@ bool readIntInRange(string prompt, int minVal, int maxVal, int& outVal) {
             continue;
         }
 
-        // Check every character is a digit (allow optional '-' at the start)
         bool valid = true;
         int start = 0;
         if (line[0] == '-') {
@@ -54,7 +102,7 @@ bool readIntInRange(string prompt, int minVal, int maxVal, int& outVal) {
             start = 1;
         }
         for (int i = start; i < (int)line.length(); i++) {
-            if (!isdigit(line[i])) {
+            if (!isdigit((unsigned char)line[i])) {
                 valid = false;
                 break;
             }
@@ -65,7 +113,6 @@ bool readIntInRange(string prompt, int minVal, int maxVal, int& outVal) {
             continue;
         }
 
-        // Convert digits manually to avoid overflow crashes
         long long value = 0;
         bool overflow = false;
         for (int i = start; i < (int)line.length(); i++) {
@@ -104,8 +151,8 @@ bool readSingleWord(string prompt, string& outWord) {
         bool hasSpace = false;
         bool hasLetterOrDigit = false;
         for (int i = 0; i < (int)line.length(); i++) {
-            if (isspace(line[i])) hasSpace = true;
-            if (isalnum(line[i])) hasLetterOrDigit = true;
+            if (isspace((unsigned char)line[i])) hasSpace = true;
+            if (isalnum((unsigned char)line[i])) hasLetterOrDigit = true;
         }
 
         if (hasSpace) {
@@ -146,45 +193,45 @@ void printMenu(const Dictionary& dict) {
     cout << "\n========================================\n";
     cout << "   Arabizi Autocorrect & Learning Menu  \n";
     cout << "   Words in dictionary: " << dict.size();
-    if (dict.hasUnsavedChanges()) {
-        cout << " (unsaved changes)";
-    } else {
-        cout << " (saved)";
-    }
+    cout << (dict.hasUnsavedChanges() ? " (unsaved changes)" : " (saved)");
     cout << "\n========================================\n";
-    cout << "  1. Check a sentence (spellcheck + learning)\n";
-    cout << "  2. Autocomplete a word (F6)\n";
-    cout << "  3. Add a new word (F7)\n";
-    cout << "  4. Delete a word (F7)\n";
-    cout << "  5. Change preferred spelling (F7)\n";
-    cout << "  6. Save dictionary to file (F7)\n";
-    cout << "  7. Show top 10 most frequent words\n";
+    cout << "  1. Check a sentence (F3, F4, F5, F7)\n";
+    cout << "  2. Check a text file (F4, F7)\n";
+    cout << "  3. Autocomplete a word (F6)\n";
+    cout << "  4. Add a new word (F7)\n";
+    cout << "  5. Delete a word (F7)\n";
+    cout << "  6. Change preferred spelling (F7)\n";
+    cout << "  7. Show hash table statistics (F2)\n";
+    cout << "  8. Save dictionary to file (F7)\n";
+    cout << "  9. Show top 10 most frequent words\n";
     cout << "  0. Exit\n";
     cout << "----------------------------------------\n";
 }
 
-// F2-F5 hook + F7 frequency learning
-void handleCheckSentence(Dictionary& dict) {
+// F3, F4, F5, F7: Spell-check a sentence and increment matched word frequencies
+void handleCheckSentence(Dictionary& dict, SpellChecker& checker) {
     string sentence;
     if (!readLineSafe("Enter an Arabizi sentence to check: ", sentence)) return;
     if (sentence.empty()) {
         cout << "  [!] Sentence cannot be empty.\n";
         return;
     }
+    checker.checkSentence(sentence);
+    dict.markUnsaved();
+}
 
-    // TODO (F2-F5): Add spellchecking and correction suggestions here later.
-    // F7: Increase frequency of every dictionary word found in the sentence.
-    vector<string> learned = dict.learnFromSentence(sentence);
-
-    if (learned.empty()) {
-        cout << "  No dictionary words matched in that sentence.\n";
+// F4, F7: Spell-check all sentences in a file
+void handleCheckFile(Dictionary& dict, SpellChecker& checker) {
+    string filePath;
+    if (!readLineSafe("Enter path to text file (e.g., test_sentences.txt): ", filePath)) return;
+    if (filePath.empty()) {
+        cout << "  [!] File path cannot be empty.\n";
+        return;
+    }
+    if (!checker.checkFile(filePath)) {
+        cout << "  [!] Could not open file '" << filePath << "'.\n";
     } else {
-        cout << "  Updated frequency (+1) for: ";
-        for (int i = 0; i < (int)learned.size(); i++) {
-            if (i > 0) cout << ", ";
-            cout << learned[i] << " (" << dict.getFrequency(learned[i]) << ")";
-        }
-        cout << "\n";
+        dict.markUnsaved();
     }
 }
 
@@ -196,7 +243,7 @@ void handleAutocomplete(const Dictionary& dict) {
 
         bool hasSpace = false;
         for (int i = 0; i < (int)prefix.length(); i++) {
-            if (isspace(prefix[i])) hasSpace = true;
+            if (isspace((unsigned char)prefix[i])) hasSpace = true;
         }
         if (hasSpace) {
             cout << "  [!] Please enter a single prefix without spaces.\n";
@@ -289,27 +336,34 @@ int main() {
         cout << "Loaded " << dict.size() << " words from '" << dictFile << "'.\n";
     }
 
+    SpellChecker checker(dict.getHashTable());
+
     while (true) {
         printMenu(dict);
         int choice = -1;
-        if (!readIntInRange("Select an option (0-7): ", 0, 7, choice)) {
+        if (!readIntInRange("Select an option (0-9): ", 0, 9, choice)) {
             cout << "\nInput ended. Exiting.\n";
             break;
         }
 
         if (choice == 1) {
-            handleCheckSentence(dict);
+            handleCheckSentence(dict, checker);
         } else if (choice == 2) {
-            handleAutocomplete(dict);
+            handleCheckFile(dict, checker);
         } else if (choice == 3) {
-            handleAddWord(dict);
+            handleAutocomplete(dict);
         } else if (choice == 4) {
-            handleDeleteWord(dict);
+            handleAddWord(dict);
         } else if (choice == 5) {
-            handleChangeSpelling(dict);
+            handleDeleteWord(dict);
         } else if (choice == 6) {
-            handleSave(dict, dictFile);
+            handleChangeSpelling(dict);
         } else if (choice == 7) {
+            cout << "\n--- Hash Table Statistics ---\n";
+            dict.printTableStats();
+        } else if (choice == 8) {
+            handleSave(dict, dictFile);
+        } else if (choice == 9) {
             handleTopWords(dict);
         } else if (choice == 0) {
             if (dict.hasUnsavedChanges()) {
